@@ -55,6 +55,11 @@
   .dot.done { background: #dcfce7; color: #166534; }
   .dot.bad { background: #fef3c7; color: #b45309; }
   .dot.future { background: #f1f5f9; color: #cbd5e1; cursor: default; }
+  /* 漢字練習：やった日だけ記録する任意の枠。やらなかった日も「やり残し」扱いにしない（色を付けず点線の枠だけ） */
+  .optrow { display: grid; grid-template-columns: 1fr; }
+  .dot.opt { font-size: 13px; padding: 2px 0; }
+  .dot.opt.none { background: transparent; color: #cbd5e1; border: 1px dashed #cbd5e1; }
+  .dot.opt.future { background: transparent; color: #e2e8f0; border: 1px dashed #e2e8f0; }
   .dot.skipped, .chip.skipped { background: #e2e8f0; color: #64748b; }
   .chip { min-width: 0; text-align: center; overflow-wrap: anywhere; }
   .dot, .chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
@@ -162,7 +167,7 @@
   <h2 id="backlogHeading">直近2週間のやり残しの推移</h2>
   <div id="backlog"></div>
 
-  <p class="sub">日々の課題（計・社・理）、授業の宿題、テストの見直しをまとめて管理します。タップで完了/未完了を切り替えます。長押しで「やったことにする（－）」になり、やり残しからは消えますが消化数には数えません。</p>
+  <p class="sub">日々の課題（計・社・理）、授業の宿題、テストの見直しをまとめて管理します。「漢字」は練習した日だけタップして記録する枠で、やらなかった日もやり残しには数えません。タップで完了/未完了を切り替えます。長押しで「やったことにする（－）」になり、やり残しからは消えますが消化数には数えません。</p>
 
   <footer id="pageFooter">学習カレンダー（Firebase版）／ 計=計算　社=社会の基礎　理=理科の基礎／宿題チップは国算社理＋回、見直しチップは教科＋「見」</footer>
 
@@ -188,11 +193,13 @@ const studentKey = new URLSearchParams(location.search).get("student") in STUDEN
   ? new URLSearchParams(location.search).get("student")
   : "yui";
 const student = STUDENTS[studentKey];
+// やった日だけ記録する任意の課題（やり残し・やり残しの推移・消化グラフには数えず、「今日の消化（合計）」にだけ足す）
+const OPTIONAL_CATS = studentKey === "yui" ? [{ name: "漢字練習", code: "kanji", short: "漢字" }] : [];
 
 document.title = student.name + "さんの学習カレンダー";
 document.getElementById("pageTitle").textContent = student.name + "さんの学習カレンダー";
 document.getElementById("pageFooter").textContent =
-  student.name + "さんの学習カレンダー（Firebase版）／ 計=計算　社=社会の基礎　理=理科の基礎／宿題チップは国算社理＋回、見直しチップは教科＋「見」";
+  student.name + "さんの学習カレンダー（Firebase版）／ 計=計算　社=社会の基礎　理=理科の基礎" + (OPTIONAL_CATS.length ? "　漢字=漢字練習（やった日だけ記録）" : "") + "／宿題チップは国算社理＋回、見直しチップは教科＋「見」";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -425,7 +432,7 @@ function renderSummary() {
 
 // 「その日に完了にした数」を種類別に数える（doneAt＝チェックを付けた日。2026-11-16の改修以降の分のみ記録あり）
 function countDoneOn(dateStr) {
-  const r = { "計算": 0, "社会の基礎": 0, "理科の基礎": 0, "宿題": 0, "テスト直し": 0, total: 0 };
+  const r = { "計算": 0, "社会の基礎": 0, "理科の基礎": 0, "漢字練習": 0, "宿題": 0, "テスト直し": 0, total: 0 };
   for (const it of logItems) {
     if (!it.skipped && it.doneAt === dateStr && it.category in r) { r[it.category]++; r.total++; }
   }
@@ -468,7 +475,9 @@ function renderProgress() {
     const d = new Date(today + "T00:00:00");
     d.setDate(d.getDate() - i);
     const ds = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
-    days.push({ ds, d, c: countDoneOn(ds) });
+    const c = countDoneOn(ds);
+    c.total -= c["漢字練習"]; // 漢字練習は消化グラフには入れない（今日の消化（合計）にだけ足す）
+    days.push({ ds, d, c });
   }
   const max = Math.max(1, ...days.map((x) => x.c.total));
   let html = '<div class="rangebar">' + PROGRESS_RANGES.map((r) =>
@@ -659,6 +668,12 @@ function renderCalendar() {
       html += '<div class="dot ' + cls + '" data-date="' + dateStr + '" data-code="' + cat.code + '" data-state="' + state + '">' + label + "</div>";
     }
     html += "</div>";
+    for (const cat of OPTIONAL_CATS) {
+      const rec = logMap.get(dateStr + "|" + cat.name);
+      const done = !!rec;
+      const cls = isFuture ? "future" : done ? "done" : "none";
+      html += '<div class="optrow"><div class="dot opt ' + cls + '" data-date="' + dateStr + '" data-opt="' + cat.code + '" data-state="' + (done ? "done" : "none") + '">' + cat.short + (done ? " ✓" : "") + "</div></div>";
+    }
 
     const dayHw = (hwByDate[dateStr] || []).slice().sort(
       (a, b) => SUBJECT_ORDER.indexOf(a.subject) - SUBJECT_ORDER.indexOf(b.subject)
@@ -678,7 +693,13 @@ function renderCalendar() {
     grid.appendChild(cell);
   }
 
-  grid.querySelectorAll(".dot").forEach((dot) => {
+  grid.querySelectorAll(".dot.opt").forEach((dot) => {
+    if (dot.classList.contains("future")) return;
+    const cat = OPTIONAL_CATS.find((c) => c.code === dot.dataset.opt);
+    const toggle = () => setDailyState(dot.dataset.date, cat, dot.dataset.state === "done" ? "none" : "done");
+    bindPress(dot, toggle, toggle); // 漢字練習には「やったことにする」はないので、長押しもタップと同じ
+  });
+  grid.querySelectorAll(".dot:not(.opt)").forEach((dot) => {
     if (dot.classList.contains("future")) return;
     const cat = DAILY_CATS.find((c) => c.code === dot.dataset.code);
     const st = dot.dataset.state;
