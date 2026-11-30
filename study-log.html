@@ -193,7 +193,7 @@ const studentKey = new URLSearchParams(location.search).get("student") in STUDEN
   ? new URLSearchParams(location.search).get("student")
   : "yui";
 const student = STUDENTS[studentKey];
-// やった日だけ記録する任意の課題（やり残し・やり残しの推移・消化グラフには数えず、「今日の消化（合計）」にだけ足す）
+// やった日だけ記録する任意の課題（やり残し・やり残しの推移には数えず、「今日の消化（合計）」と消化グラフにだけ足す）
 const OPTIONAL_CATS = studentKey === "yui" ? [{ name: "漢字練習", code: "kanji", short: "漢字" }] : [];
 
 document.title = student.name + "さんの学習カレンダー";
@@ -447,6 +447,7 @@ const PROGRESS_PARTS = [
   { keys: ["計算", "社会の基礎", "理科の基礎"], label: "日々の課題", color: "#f59e0b", text: "#78350f" }, // 明るい黄色なので数字は濃い茶色にして読みやすく
   { keys: ["宿題"], label: "宿題", color: "#ea580c" },
   { keys: ["テスト直し"], label: "テスト直し", color: "#7c3aed" },
+  ...(OPTIONAL_CATS.length ? [{ keys: ["漢字練習"], label: "漢字練習", color: "#0d9488" }] : []),
 ];
 
 // グラフの表示期間（日数）。0 は「記録開始から」
@@ -475,9 +476,7 @@ function renderProgress() {
     const d = new Date(today + "T00:00:00");
     d.setDate(d.getDate() - i);
     const ds = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
-    const c = countDoneOn(ds);
-    c.total -= c["漢字練習"]; // 漢字練習は消化グラフには入れない（今日の消化（合計）にだけ足す）
-    days.push({ ds, d, c });
+    days.push({ ds, d, c: countDoneOn(ds) });
   }
   const max = Math.max(1, ...days.map((x) => x.c.total));
   let html = '<div class="rangebar">' + PROGRESS_RANGES.map((r) =>
