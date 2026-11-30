@@ -315,7 +315,9 @@ async function setDailyState(dateStr, cat, state) {
         rec = { date: dateStr, category: cat.name, skipped: prev.skipped };
         if (prev.doneAt) { rec.doneAt = prev.doneAt; rec.doneAtTs = prev.doneAtTs; }
       } else {
-        rec = { date: dateStr, category: cat.name, doneAt: todayStr(), doneAtTs: new Date().toISOString(), skipped: state === "skip" };
+        // 漢字練習は「練習した日」の記録なので、過去の日をタップしたときも完了日＝その日にする（今日の実績に数えない）
+        const isOpt = OPTIONAL_CATS.some((c) => c.name === cat.name);
+        rec = { date: dateStr, category: cat.name, doneAt: isOpt ? dateStr : todayStr(), doneAtTs: new Date().toISOString(), skipped: state === "skip" };
       }
       await setDoc(doc(db, student.logsCol, id), rec);
       logItems.push(rec);
@@ -434,7 +436,9 @@ function renderSummary() {
 function countDoneOn(dateStr) {
   const r = { "計算": 0, "社会の基礎": 0, "理科の基礎": 0, "漢字練習": 0, "宿題": 0, "テスト直し": 0, total: 0 };
   for (const it of logItems) {
-    if (!it.skipped && it.doneAt === dateStr && it.category in r) { r[it.category]++; r.total++; }
+    // 漢字練習は記録した日（タップした日）ではなく、練習した日（カレンダーの日付）で数える
+    const when = it.category === "漢字練習" ? it.date : it.doneAt;
+    if (!it.skipped && when === dateStr && it.category in r) { r[it.category]++; r.total++; }
   }
   for (const it of hwItems) {
     if (it.done && !it.skipped && it.doneAt === dateStr) { r[it.type === "見直し" ? "テスト直し" : "宿題"]++; r.total++; }
