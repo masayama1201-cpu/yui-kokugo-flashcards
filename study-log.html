@@ -185,6 +185,8 @@ const firebaseConfig = {
   messagingSenderId: "422930044760",
   appId: "1:422930044760:web:eeca389e974968d8cef72d",
 };
+// 生徒ごとに違うのは名前と保存先（Firestoreのコレクション名）だけ。画面・課題・集計の仕組みは全員共通。
+// 生徒を増やすときはここに1行足し、URLの ?student=<キー> で開く。
 const STUDENTS = {
   yui:    { name: "結衣", logsCol: "logs",         hwCol: "homework" },
   daichi: { name: "大智", logsCol: "logs_daichi",  hwCol: "homework_daichi" },
@@ -194,12 +196,13 @@ const studentKey = new URLSearchParams(location.search).get("student") in STUDEN
   : "yui";
 const student = STUDENTS[studentKey];
 // やった日だけ記録する任意の課題（やり残し・やり残しの推移には数えず、「今日の消化（合計）」と消化グラフにだけ足す）
-const OPTIONAL_CATS = studentKey === "yui" ? [{ name: "漢字練習", code: "kanji", short: "漢字" }] : [];
+const OPTIONAL_CATS = [{ name: "漢字練習", code: "kanji", short: "漢字" }];
+const OPTIONAL_NAMES = new Set(OPTIONAL_CATS.map((c) => c.name));
 
 document.title = student.name + "さんの学習カレンダー";
 document.getElementById("pageTitle").textContent = student.name + "さんの学習カレンダー";
 document.getElementById("pageFooter").textContent =
-  student.name + "さんの学習カレンダー（Firebase版）／ 計=計算　社=社会の基礎　理=理科の基礎" + (OPTIONAL_CATS.length ? "　漢字=漢字練習（やった日だけ記録）" : "") + "／宿題チップは国算社理＋回、見直しチップは教科＋「見」";
+  student.name + "さんの学習カレンダー（Firebase版）／ 計=計算　社=社会の基礎　理=理科の基礎" + OPTIONAL_CATS.map((c) => "　" + c.short + "=" + c.name + "（やった日だけ記録）").join("") + "／宿題チップは国算社理＋回、見直しチップは教科＋「見」";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -316,7 +319,7 @@ async function setDailyState(dateStr, cat, state) {
         if (prev.doneAt) { rec.doneAt = prev.doneAt; rec.doneAtTs = prev.doneAtTs; }
       } else {
         // 漢字練習は「練習した日」の記録なので、過去の日をタップしたときも完了日＝その日にする（今日の実績に数えない）
-        const isOpt = OPTIONAL_CATS.some((c) => c.name === cat.name);
+        const isOpt = OPTIONAL_NAMES.has(cat.name);
         rec = { date: dateStr, category: cat.name, doneAt: isOpt ? dateStr : todayStr(), doneAtTs: new Date().toISOString(), skipped: state === "skip" };
       }
       await setDoc(doc(db, student.logsCol, id), rec);
@@ -437,7 +440,7 @@ function countDoneOn(dateStr) {
   const r = { "計算": 0, "社会の基礎": 0, "理科の基礎": 0, "漢字練習": 0, "宿題": 0, "テスト直し": 0, total: 0 };
   for (const it of logItems) {
     // 漢字練習は記録した日（タップした日）ではなく、練習した日（カレンダーの日付）で数える
-    const when = it.category === "漢字練習" ? it.date : it.doneAt;
+    const when = OPTIONAL_NAMES.has(it.category) ? it.date : it.doneAt;
     if (!it.skipped && when === dateStr && it.category in r) { r[it.category]++; r.total++; }
   }
   for (const it of hwItems) {
@@ -451,7 +454,7 @@ const PROGRESS_PARTS = [
   { keys: ["計算", "社会の基礎", "理科の基礎"], label: "日々の課題", color: "#f59e0b", text: "#78350f" }, // 明るい黄色なので数字は濃い茶色にして読みやすく
   { keys: ["宿題"], label: "宿題", color: "#ea580c" },
   { keys: ["テスト直し"], label: "テスト直し", color: "#7c3aed" },
-  ...(OPTIONAL_CATS.length ? [{ keys: ["漢字練習"], label: "漢字練習", color: "#0d9488" }] : []),
+  { keys: OPTIONAL_CATS.map((c) => c.name), label: "漢字練習", color: "#0d9488" },
 ];
 
 // グラフの表示期間（日数）。0 は「記録開始から」
