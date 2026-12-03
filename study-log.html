@@ -311,7 +311,8 @@ async function setDailyState(dateStr, cat, state) {
       if (old) rememberUndone(undoKey, { doneAt: old.doneAt || null, doneAtTs: old.doneAtTs || null, skipped: !!old.skipped });
     } else {
       const cached = takeUndone(undoKey);
-      const prev = state === "done" ? cached : null; // 長押し（スキップ）のときは復元しない
+      // 復元するのは「✓（やった）を誤タップで消した」ときだけ。長押しのとき、元が「－」だったときは復元しない（－が復元されてタップで✓にできなくなるため）
+      const prev = state === "done" && cached && !cached.skipped ? cached : null;
       let rec;
       if (prev) {
         // 誤タップの取り消し：元の完了状態に戻す（完了日がない＝記録開始前の完了なら、完了日なしのまま）
@@ -344,7 +345,7 @@ async function setHomeworkState(item, state) {
       delete item.doneAtTs;
     } else {
       const prev = takeUndone(undoKey);
-      if (state === "done" && prev) {
+      if (state === "done" && prev && !prev.skipped) {
         // 誤タップの取り消し：元の完了状態に戻す（完了日がない＝記録開始前の完了なら、完了日なしのまま）
         await updateDoc(doc(db, student.hwCol, item.id), {
           done: true, skipped: prev.skipped,
