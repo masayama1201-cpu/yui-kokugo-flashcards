@@ -129,6 +129,11 @@
   .bars.dense .bnum { font-size: 10px; }
   .bars.dense .blab { font-size: 9px; white-space: nowrap; }
   .bnote { font-size: 11px; color: #94a3b8; text-align: center; margin-top: 6px; }
+  .bavg { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 10px; padding: 8px 12px; background: #f8fafc; border-radius: 10px; font-size: 13px; color: #475569; }
+  .bavg .main { font-size: 15px; color: #1e293b; font-weight: 700; }
+  .bavg .main b { font-size: 22px; color: #0f172a; }
+  .bavg .part { white-space: nowrap; }
+  .bavg .sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
 
   footer { text-align: center; color: #cbd5e1; font-size: 12px; margin-top: 30px; }
 
@@ -489,6 +494,16 @@ function renderProgress() {
   const max = Math.max(1, ...days.map((x) => x.c.total));
   let html = '<div class="rangebar">' + PROGRESS_RANGES.map((r) =>
     '<button class="rbtn' + (r.days === progressRange ? " on" : "") + '" data-days="' + r.days + '">' + r.label + "</button>").join("") + "</div>";
+  // 1日平均：記録開始（11/16）より前の日は除き、今日も含めて割る
+  const counted = days.filter((x) => x.ds >= PROGRESS_START_DATE);
+  const nd = Math.max(1, counted.length);
+  const sum = (f) => counted.reduce((s, x) => s + f(x.c), 0);
+  const total = sum((c) => c.total);
+  const fmt = (v) => (v / nd).toFixed(1);
+  html += '<div class="bavg"><span class="main">1日平均 <b>' + fmt(total) + '</b> 個</span>'
+    + '<span>（' + nd + '日間で合計' + total + '個）</span>'
+    + PROGRESS_PARTS.map((p) => '<span class="part"><span class="sw" style="background:' + p.color + '"></span>' + p.label + ' ' + fmt(sum((c) => p.keys.reduce((s, k) => s + c[k], 0))) + '</span>').join("")
+    + "</div>";
   html += '<div class="bars' + (dense ? " dense" : "") + '">';
   days.forEach((x, idx) => {
     const before = x.ds < PROGRESS_START_DATE;
@@ -512,7 +527,7 @@ function renderProgress() {
   html += "</div>";
   html += '<div class="blegend">' + PROGRESS_PARTS.map((p) =>
     '<span><span class="sw" style="background:' + p.color + '"></span>' + p.label + "</span>").join("") + "</div>";
-  html += '<div class="bnote">チェックを付けた日で数えています（11/16から記録開始。それより前に完了した分は含みません）</div>';
+  html += '<div class="bnote">チェックを付けた日で数えています（11/16から記録開始。それより前に完了した分は含みません）。1日平均は今日も含めた日数で割っています</div>';
   const box = document.getElementById("progress");
   box.innerHTML = html;
   box.querySelectorAll(".rbtn").forEach((b) => {
