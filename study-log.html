@@ -219,6 +219,23 @@ const DAILY_CATS = [
   { name: "社会の基礎", code: "shakai", short: "社" },
   { name: "理科の基礎", code: "rika", short: "理" },
 ];
+// 日々の課題を出さない期間（全生徒共通）。この期間はカレンダーに出さず、やり残しにも数えない
+const DAILY_BREAKS = [
+  { from: "2026-12-23", to: "2027-01-12" }, // 冬休み（年内の授業は12/21まで、1月の授業は1/13から）
+];
+// 休みの期間中でも、特別に出す課題（全生徒共通）
+const DAILY_EXTRAS = {
+  "計算": [
+    { from: "2026-12-26", to: "2027-01-07", except: ["2026-12-31", "2027-01-01", "2027-01-02"] }, // 冬期講習の計算
+  ],
+};
+function inDateRange(ds, r) {
+  return ds >= r.from && ds <= r.to && !(r.except || []).includes(ds);
+}
+function isDailyDay(ds, cat) {
+  if ((DAILY_EXTRAS[cat.name] || []).some((r) => inDateRange(ds, r))) return true;
+  return !DAILY_BREAKS.some((r) => inDateRange(ds, r));
+}
 const SUBJECT_SHORT = { "国語": "国", "算数": "算", "社会": "社", "理科": "理" };
 const SUBJECT_ORDER = ["国語", "算数", "社会", "理科"];
 const DOW = ["日", "月", "火", "水", "木", "金", "土"];
@@ -417,7 +434,7 @@ function renderSummary() {
       const d = new Date(startDate);
       d.setDate(d.getDate() + i);
       const ds = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
-      if (!doneSet.has(ds + "|" + cat.name)) n++;
+      if (isDailyDay(ds, cat) && !doneSet.has(ds + "|" + cat.name)) n++;
     }
     return { label: cat.name, n };
   });
@@ -556,6 +573,7 @@ function backlogAt(D, isNow) {
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
     const ds = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
     for (const cat of DAILY_CATS) {
+      if (!isDailyDay(ds, cat)) continue;
       const rec = logMap.get(ds + "|" + cat.name);
       if (!(rec && doneBy(rec.doneAt))) daily++;
     }
@@ -680,6 +698,7 @@ function renderCalendar() {
     let html = '<div class="daynum">' + d + "</div>";
     html += '<div class="dailyrow">';
     for (const cat of DAILY_CATS) {
+      if (!isDailyDay(dateStr, cat)) continue; // 休みの日は出さない
       const rec = logMap.get(dateStr + "|" + cat.name);
       const state = !rec ? "none" : rec.skipped ? "skip" : "done";
       let cls = "future";
